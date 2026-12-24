@@ -1,0 +1,38 @@
+name: ZIP filename regression
+
+on:
+  push:
+    branches:
+      - ci/media-stream-zip-name-collisions-v2
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 3
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: dom, curl, mbstring, zip, pdo_sqlite, gd, exif, imagick
+          coverage: none
+      - name: Install dependencies
+        run: |
+          composer require 'laravel/framework:12.*' 'orchestra/testbench:^10.12' --no-update --no-interaction
+          composer require 'pestphp/pest:^4.7.8' --dev --no-update --no-interaction
+          composer update --prefer-dist --no-interaction
+      - name: Verify that the regression fails on upstream main
+        run: |
+          source_file=src/Support/MediaStream.php
+          git show "HEAD~2:$source_file" > "$source_file"
+          trap 'git restore -- "$source_file"' EXIT
+          if vendor/bin/pest tests/Support/MediaStreamTest.php --filter='skips ZIP entry names' --colors=never > baseline.log 2>&1; then
+            cat baseline.log
+            exit 1
+          fi
+          cat baseline.log
+          grep -F 'report (2).txt' baseline.log
+          grep -F '1 failed' baseline.log
+      - name: Verify MediaStream with the fix
+        run: vendor/bin/pest tests/Support/MediaStreamTest.php
